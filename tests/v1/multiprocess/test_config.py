@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Unit tests for multiprocess config parsing (coordinator registration).
+"""Unit tests for multiprocess config parsing (coordinator and P2P).
 
-Covers CLI flags, ``LMCACHE_COORDINATOR_*`` env fallback, flag-over-env
-precedence, and heartbeat-interval validation. This module imports only the
-pure config layer (no native extensions), so it runs without a CUDA build.
+Covers CLI flags, ``LMCACHE_COORDINATOR_*`` / ``LMCACHE_P2P_*`` env fallback,
+flag-over-env precedence, and heartbeat-interval validation. This module imports
+only the pure config layer (no native extensions), so it runs without a CUDA
+build.
 """
 
 # Standard
@@ -18,10 +19,13 @@ import pytest
 from lmcache.v1.multiprocess.config import (
     CoordinatorConfig,
     MPServerConfig,
+    P2PConfig,
     add_coordinator_args,
     add_mp_server_args,
+    add_p2p_args,
     parse_args_to_coordinator_config,
     parse_args_to_mp_server_config,
+    parse_args_to_p2p_config,
 )
 
 _COORD_ENV = (

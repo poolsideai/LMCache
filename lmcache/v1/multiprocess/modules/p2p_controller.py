@@ -5,6 +5,7 @@
 from dataclasses import dataclass
 from enum import Enum
 from functools import partial
+from typing import Any
 import threading
 
 # Third Party
@@ -139,11 +140,18 @@ class P2PController:
         Args:
             coordinator_config: Coordinator connection used for peer discovery.
         """
+        # backends is forwarded only when configured, so an unset list leaves the
+        # channel implementation to pick its own default rather than being handed
+        # an empty one to interpret.
+        channel_kwargs: dict[str, Any] = {}
+        if self._p2p_config.nixl_backends:
+            channel_kwargs["backends"] = list(self._p2p_config.nixl_backends)
         initialize_transfer_channel_context(
             self._p2p_config.transfer_engine,
             self._ctx.storage_manager.l1_memory_desc,
             listen_url=self._p2p_config.effective_listen_url,
             advertise_url=self._p2p_config.advertise_url,
+            **channel_kwargs,
         )
         self._instances_url = coordinator_config.url.rstrip("/") + "/instances"
         timeout = max(1.0, coordinator_config.heartbeat_interval)

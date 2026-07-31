@@ -87,6 +87,11 @@ P2P is enabled per server by the ``--p2p-advertise-url`` flag. The relevant
        (default ``30``).
    * - ``--p2p-transfer-engine ENGINE``
      - Transfer-channel implementation (default ``nixl``).
+   * - ``--p2p-nixl-backends LIST``
+     - Comma-separated nixl backend plugins to request, in preference order
+       (e.g. ``LIBFABRIC``). Falls back to ``LMCACHE_P2P_NIXL_BACKENDS``; unset
+       leaves the choice to nixl, which uses ``UCX``. **Set ``LIBFABRIC`` on
+       AWS** -- see below.
 
 P2P also reuses the coordinator connection flags (``--coordinator-url``,
 ``--coordinator-advertise-ip``, ``--coordinator-heartbeat-interval``); the
@@ -121,6 +126,40 @@ selected per server with ``--p2p-transfer-engine``.
 ``nixl`` is the only backend available today. The transfer engine is a
 pluggable abstraction, so additional backends can be added in the future
 without changing the rest of the P2P stack.
+
+Nixl backend plugins (AWS EFA)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Within nixl, the *plugin* that drives the fabric is selected separately with
+``--p2p-nixl-backends``. Unset, nixl uses ``UCX``, which is right for
+InfiniBand and RoCE.
+
+**On AWS, set ``LIBFABRIC``.** EFA is reached through libfabric's ``efa``
+provider, and UCX will fall back to TCP over the Ethernet interface -- silently,
+with no error, at a small fraction of the fabric's bandwidth:
+
+.. code-block:: bash
+
+   lmcache server \
+       ... \
+       --p2p-advertise-url <NODE_IP>:8500 \
+       --p2p-nixl-backends LIBFABRIC
+
+Requires libfabric >= 1.21. Note that ``nixl_backends`` on
+``LMCacheEngineConfig`` (and its ``LMCACHE_NIXL_BACKENDS`` variable) does *not*
+apply here: MP mode builds its configuration from its own dataclasses, so this
+flag, or ``LMCACHE_P2P_NIXL_BACKENDS``, is the only way to set it.
+
+Confirm the provider is visible before deploying:
+
+.. code-block:: bash
+
+   fi_info -p efa
+
+and check for ``Created N rails using provider=efa`` in the server's output
+with ``NIXL_LOG_LEVEL=INFO``. GPU-direct transfers additionally need a
+GDR-capable instance and driver stack; libfabric reports this as
+``Using provider with FI_HMEM support``.
 
 Running a multi-node deployment
 -------------------------------
