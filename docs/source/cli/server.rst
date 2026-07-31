@@ -95,6 +95,11 @@ Commonly used flags include:
        (default ``30``).
    * - ``--p2p-transfer-engine ENGINE``
      - Transfer-channel implementation for P2P reads (default ``nixl``).
+   * - ``--p2p-nixl-backends LIST``
+     - Comma-separated nixl backend plugins to request, in preference order.
+       Falls back to ``LMCACHE_P2P_NIXL_BACKENDS``; unset leaves the choice to
+       nixl, which uses ``UCX``. Set ``LIBFABRIC`` on AWS EFA, where UCX falls
+       back to TCP (see :doc:`/mp/p2p`).
    * - ``--trace-level {storage}``
      - Enable storage-level trace recording (see :doc:`trace`).
    * - ``--trace-output PATH``

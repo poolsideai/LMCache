@@ -5,7 +5,7 @@ definitions, MemoryLayoutDesc wire serialization, and server handlers.
 """
 
 # Standard
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 # Third Party
 import httpx
@@ -537,3 +537,50 @@ def test_poll_cycle_skips_peer_without_p2p_url():
 
     ctx.storage_manager.add_l2_adapter.assert_not_called()
     assert controller.report_status()["p2p_peers"] == []
+
+
+# ============================================================================
+# Orchestration: transfer-channel backend selection
+# ============================================================================
+
+
+def _start_orchestration_kwargs(p2p_config: P2PConfig) -> dict:
+    """Capture the kwargs the transfer channel is initialized with.
+
+    Construction happens inside the patches because __init__ starts
+    orchestration itself whenever P2P is enabled.
+    """
+    with (
+        patch(
+            "lmcache.v1.multiprocess.modules.p2p_controller"
+            ".initialize_transfer_channel_context"
+        ) as init_channel,
+        patch("lmcache.v1.multiprocess.modules.p2p_controller.create_periodic_thread"),
+        patch("lmcache.v1.multiprocess.modules.p2p_controller.httpx.Client"),
+    ):
+        P2PController(
+            MagicMock(),
+            p2p_config,
+            CoordinatorConfig(url="http://coordinator:9300"),
+            instance_id="self",
+        )
+    return init_channel.call_args.kwargs
+
+
+def test_configured_nixl_backends_reach_the_transfer_channel():
+    """The whole point of the setting: it has to arrive at the nixl agent.
+
+    Without this the channel falls back to UCX, which on AWS means TCP rather
+    than EFA -- a silent performance cliff, not an error.
+    """
+    kwargs = _start_orchestration_kwargs(
+        P2PConfig(advertise_url="me:1", nixl_backends=["LIBFABRIC"])
+    )
+    assert kwargs["backends"] == ["LIBFABRIC"]
+
+
+def test_unset_nixl_backends_are_not_forwarded():
+    """An empty list must not be passed, or the channel cannot tell it apart
+    from a deliberate choice and apply its own default."""
+    kwargs = _start_orchestration_kwargs(P2PConfig(advertise_url="me:1"))
+    assert "backends" not in kwargs

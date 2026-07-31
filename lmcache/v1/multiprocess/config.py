@@ -166,6 +166,20 @@ class P2PConfig:
     transfer_engine: str = "nixl"
     """Transfer-channel implementation to use."""
 
+    nixl_backends: list[str] = field(default_factory=list)
+    """Nixl backend plugins to request, in preference order, when
+    :attr:`transfer_engine` is ``nixl``. Empty leaves the choice to the nixl
+    channel, which defaults to ``["UCX"]``.
+
+    This is the MP-mode counterpart of the ``nixl_backends`` field on
+    ``LMCacheEngineConfig``; MP mode builds its configuration from these
+    dataclasses rather than that one, so the engine-level setting (and its
+    ``LMCACHE_NIXL_BACKENDS`` environment variable) does not reach here.
+
+    Set ``["LIBFABRIC"]`` on AWS: EFA is reached through libfabric's ``efa``
+    provider, and the UCX default will silently fall back to TCP.
+    """
+
     @property
     def enabled(self) -> bool:
         """Whether P2P is enabled (an advertise URL is configured)."""
@@ -487,6 +501,16 @@ def add_p2p_args(
         default="nixl",
         help="Transfer-channel implementation to use. Default is nixl.",
     )
+    group.add_argument(
+        "--p2p-nixl-backends",
+        type=str,
+        default=None,
+        help="Comma-separated nixl backend plugins to request, in preference "
+        "order (e.g. LIBFABRIC or UCX). Defaults to "
+        "LMCACHE_P2P_NIXL_BACKENDS; unset leaves the choice to the nixl "
+        "channel, which uses UCX. Set LIBFABRIC on AWS, where EFA is reached "
+        "through libfabric and UCX falls back to TCP.",
+    )
     return parser
 
 
@@ -495,18 +519,39 @@ def parse_args_to_p2p_config(
 ) -> P2PConfig:
     """Convert parsed command line arguments to a P2PConfig.
 
+    The nixl backend list falls back to ``LMCACHE_P2P_NIXL_BACKENDS`` when the
+    flag is absent, so it can be set through the environment (convenient for
+    the Kubernetes downward API); an explicit flag wins.
+
     Args:
         args: Parsed arguments from the argument parser.
 
     Returns:
         The configuration object.
+
+    Raises:
+        ValueError: If the nixl backend list is given but names no backend.
     """
+    backends_raw = getattr(args, "p2p_nixl_backends", None)
+    if backends_raw is None:
+        backends_raw = os.getenv("LMCACHE_P2P_NIXL_BACKENDS")
+    nixl_backends: list[str] = []
+    if backends_raw is not None:
+        nixl_backends = [
+            name.strip() for name in backends_raw.split(",") if name.strip()
+        ]
+        if not nixl_backends:
+            raise ValueError(
+                "p2p nixl backends was set but names no backend; omit it to "
+                "use the nixl channel's default"
+            )
     return P2PConfig(
         advertise_url=getattr(args, "p2p_advertise_url", "") or "",
         listen_url=getattr(args, "p2p_listen_url", "") or "",
         lookup_timeout=getattr(args, "p2p_lookup_timeout", 30.0),
         load_timeout=getattr(args, "p2p_load_timeout", 30.0),
         transfer_engine=getattr(args, "p2p_transfer_engine", "nixl"),
+        nixl_backends=nixl_backends,
     )
 
 
